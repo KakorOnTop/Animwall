@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnimWall — animated wallpapers for GNOME</title>
+<meta name="description" content="Video wallpapers for GNOME on Wayland, built to cost the GPU almost nothing.">
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+  :root {
+    --bg: #000;
+    --fg: #f2f2f2;
+    --dim: #8a8a8a;
+    --line: #262626;
+    --panel: #070707;
+    --green: #00ff66;
+    --green-dim: #00b347;
+    --red: #ff4d4d;
+    --mono: ui-monospace, "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.65 var(--mono);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--green); color: #000; }
+  a { color: var(--green); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+
+  /* Falling characters + scanlines, very subtle */
+  #rain { position: fixed; inset: 0; z-index: -2; opacity: .10; pointer-events: none; }
+  body::after {
+    content: ""; position: fixed; inset: 0; z-index: 50; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px);
+  }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---------- buttons: high contrast, green on click ---------- */
+  .btn {
+    display: inline-flex; align-items: center; gap: .5em;
+    font: 800 14px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+    background: #fff; color: #000; border: 2px solid #fff; border-radius: 0;
+    padding: 13px 20px; cursor: pointer; text-decoration: none;
+    transition: background .12s, color .12s, border-color .12s, box-shadow .2s;
+  }
+  .btn:hover { background: #000; color: #fff; text-decoration: none; }
+  .btn.ghost { background: #000; color: #fff; }
+  .btn.ghost:hover { background: #fff; color: #000; }
+  .btn:active, .btn.is-on, .btn.ghost.is-on, .btn.ghost:active {
+    background: var(--green); color: #000; border-color: var(--green);
+    box-shadow: 0 0 22px rgba(0,255,102,.55);
+  }
+  .btn.small { padding: 8px 12px; font-size: 12px; }
+
+  /* ---------- header ---------- */
+  header.top {
+    position: sticky; top: 0; z-index: 40; background: rgba(0,0,0,.88);
+    backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+  }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 16px; }
+  .logo { font-weight: 900; letter-spacing: .18em; color: #fff; display: flex; align-items: center; gap: 12px; }
+  .logo:hover { text-decoration: none; }
+  .logo img { display: block; }
+  .dl { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+  .logo b { color: var(--green); }
+  nav { display: flex; gap: 8px; flex-wrap: wrap; }
+  nav .btn { padding: 9px 12px; font-size: 12px; }
+
+  .cursor { display: inline-block; width: .6em; height: 1.05em; background: var(--green);
+            vertical-align: -.15em; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ---------- hero ---------- */
+  .hero { padding-top: 72px; padding-bottom: 56px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; }
+  .tag { color: var(--green); font-size: 13px; letter-spacing: .12em; }
+  h1 {
+    font-size: clamp(44px, 7.5vw, 88px); line-height: .95; margin: 14px 0 18px;
+    letter-spacing: -.02em; font-weight: 900; color: #fff;
+  }
+  h1 .g { color: var(--green); text-shadow: 0 0 24px rgba(0,255,102,.35); }
+  .lead { color: #cfcfcf; font-size: 17px; max-width: 34em; min-height: 3.3em; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 26px; }
+
+  /* Demo: tiny desktop with an animated video and parallax */
+  .demo { border: 2px solid #fff; background: #000; position: relative; aspect-ratio: 16/10; overflow: hidden; }
+  .demo .wall {
+    position: absolute; inset: -6%;
+    background:
+      radial-gradient(40% 50% at 25% 30%, rgba(0,255,102,.55), transparent 70%),
+      radial-gradient(35% 45% at 75% 65%, rgba(0,140,255,.45), transparent 70%),
+      radial-gradient(30% 40% at 60% 20%, rgba(255,0,170,.35), transparent 70%),
+      #020a05;
+    background-size: 180% 180%;
+    animation: drift 14s ease-in-out infinite alternate;
+    transition: transform .6s cubic-bezier(.2,.7,.2,1);
+  }
+  .demo .grid {
+    position: absolute; inset: -6%;
+    background-image: linear-gradient(rgba(0,255,102,.12) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(0,255,102,.12) 1px, transparent 1px);
+    background-size: 28px 28px; transition: transform .6s cubic-bezier(.2,.7,.2,1);
+  }
+  @keyframes drift { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+  .demo .bar { position: absolute; top: 0; left: 0; right: 0; height: 22px; background: rgba(0,0,0,.85);
+               display: flex; justify-content: space-between; align-items: center; padding: 0 10px; font-size: 11px; color: #ddd; }
+  .demo .win { position: absolute; left: 9%; top: 24%; width: 52%; height: 50%; background: #0b0b0b; border: 1px solid #333;
+               box-shadow: 0 18px 40px rgba(0,0,0,.6); font-size: 11px; padding: 28px 12px 10px; color: var(--green); }
+  .demo .win::before { content: "● ● ●"; position: absolute; top: 6px; left: 10px; color: #555; letter-spacing: 2px; font-size: 9px; }
+  .demo .hint { position: absolute; bottom: 8px; right: 10px; font-size: 11px; color: rgba(255,255,255,.75); }
+
+  /* ---------- sections ---------- */
+  section { padding: 64px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 13px; letter-spacing: .2em; color: var(--green); margin: 0 0 8px; font-weight: 700; }
+  h3.big { font-size: clamp(26px, 3.4vw, 38px); margin: 0 0 28px; color: #fff; line-height: 1.15; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); }
+  .stat { padding: 22px; border-right: 1px solid var(--line); }
+  .stat:last-child { border-right: 0; }
+  .stat .n { font-size: 30px; font-weight: 900; color: #fff; }
+  .stat .l { color: var(--dim); font-size: 13px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  .card { background: var(--bg); padding: 22px; transition: background .15s; }
+  .card:hover { background: var(--panel); }
+  .card .k { color: var(--green); font-size: 12px; letter-spacing: .1em; }
+  .card h4 { margin: 6px 0 8px; font-size: 17px; color: #fff; }
+  .card p { margin: 0; color: #bdbdbd; font-size: 14px; }
+
+  .light { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line); }
+  .light div { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .light div:nth-child(odd) { color: #fff; border-right: 1px solid var(--line); }
+  .light div:nth-child(even) { color: #bdbdbd; }
+  .light div:nth-last-child(-n+2) { border-bottom: 0; }
+
+  /* ---------- terminal / code ---------- */
+  .term { border: 1px solid #333; background: var(--panel); }
+  .term .head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid #333; color: var(--dim); font-size: 12px; }
+  pre { margin: 0; padding: 16px 18px; overflow-x: auto; color: #e8e8e8; font: 14px/1.6 var(--mono); }
+  pre .p { color: var(--green); user-select: none; }
+  pre .c { color: #6f6f6f; }
+  pre .ok { color: var(--green); }
+  pre .w { color: #ffcc00; }
+
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .panel[hidden] { display: none; }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 18px 0 0; }
+  .steps li { counter-increment: s; padding: 10px 0 10px 44px; position: relative; color: #d6d6d6; }
+  .steps li::before { content: counter(s, decimal-leading-zero); position: absolute; left: 0; color: var(--green); font-weight: 800; }
+
+  table { width: 100%; border-collapse: collapse; border: 1px solid var(--line); font-size: 14px; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--green); font-weight: 700; letter-spacing: .08em; font-size: 12px; text-transform: uppercase; }
+  td { color: #d0d0d0; }
+  td.ok { color: var(--green); }
+
+  details { border: 1px solid var(--line); margin-bottom: 8px; background: var(--bg); }
+  summary { cursor: pointer; padding: 14px 18px; color: #fff; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "[+] "; color: var(--green); }
+  details[open] summary::before { content: "[-] "; }
+  details p { margin: 0; padding: 0 18px 16px 52px; color: #bdbdbd; }
+  code { color: var(--green); }
+
+  footer { border-top: 1px solid var(--line); padding: 28px 0 48px; color: var(--dim); font-size: 13px; }
+
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; padding-top: 48px; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stat:nth-child(2) { border-right: 0; }
+    .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+    .light { grid-template-columns: 1fr; }
+    .light div:nth-child(odd) { border-right: 0; border-bottom: 0; padding-bottom: 2px; }
+    nav { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+<canvas id="rain" aria-hidden="true"></canvas>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#top"><img src="logo.png" alt="" width="34" height="34"><span>ANIM<b>WALL</b><span class="cursor" aria-hidden="true"></span></span></a>
+    <nav aria-label="Sections">
+      <a class="btn ghost" href="#features">Features</a>
+      <a class="btn ghost" href="#download">Download</a>
+      <a class="btn ghost" href="#install">Install</a>
+      <a class="btn ghost" href="#compat">Compatibility</a>
+      <a class="btn ghost" href="#faq">FAQ</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <div class="tag">// GNOME · WAYLAND · FREE SOFTWARE</div>
+      <h1>Your desktop,<br><span class="g">in motion.</span></h1>
+      <p class="lead" id="typed" data-text="Video wallpapers for GNOME that cost your GPU almost nothing: hardware decoding, zero copy, and a pause as soon as nobody can see them.">Video wallpapers for GNOME that cost your GPU almost nothing: hardware decoding, zero copy, and a pause as soon as nobody can see them.</p>
+      <div class="cta">
+        <a class="btn" href="#download">[ Download ]</a>
+        <a class="btn ghost" href="#features">[ See features ]</a>
+      </div>
+    </div>
+    <div class="demo" id="demo" role="img" aria-label="Demo: a desktop whose animated wallpaper follows the mouse slightly">
+      <div class="wall" id="demo-wall"></div>
+      <div class="grid" id="demo-grid"></div>
+      <div class="bar"><span>Activities</span><span>12:00</span><span>◉ ◉ ⏻</span></div>
+      <div class="win">$ animwall-renderer --stats<br>decoder: vah264dec<br>30.0 frames/s · CPU 0.4 s<br><span style="color:#fff">█</span></div>
+      <div class="hint">↖ move your mouse: parallax</div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="stats" aria-label="Key figures">
+      <div class="stat"><div class="n">≈ 0%</div><div class="l">extra GPU load*</div></div>
+      <div class="stat"><div class="n">~4%</div><div class="l">of one CPU core</div></div>
+      <div class="stat"><div class="n">45→51</div><div class="l">GNOME versions</div></div>
+      <div class="stat"><div class="n">1×</div><div class="l">decode per video, whatever the number of screens</div></div>
+    </div>
+    <p style="color:var(--dim);font-size:12px;margin:10px 0 0">* Radeon RX 580, 1080p 30 fps video: GPU load within the measurement noise of the desktop without an animated wallpaper.</p>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>// FEATURES</h2>
+      <h3 class="big">Everything you want, nothing that heats up.</h3>
+      <div class="cards">
+        <div class="card"><div class="k">01</div><h4>Video wallpaper</h4><p>Behind every window, on every workspace. Clicks go through it.</p></div>
+        <div class="card"><div class="k">02</div><h4>Live overview</h4><p>Workspace previews show the playing video, without decoding it a second time.</p></div>
+        <div class="card"><div class="k">03</div><h4>Parallax</h4><p>The wallpaper follows your mouse slightly and slides when you switch workspaces.</p></div>
+        <div class="card"><div class="k">04</div><h4>Playlist</h4><p>A new video every N minutes, in order or shuffled, with a fade.</p></div>
+        <div class="card"><div class="k">05</div><h4>Day &amp; night</h4><p>Another video in the evening. It switches by itself, with a fade.</p></div>
+        <div class="card"><div class="k">06</div><h4>One video per screen</h4><p>Each screen can have its own video. Screens sharing a video decode it only once.</p></div>
+        <div class="card"><div class="k">07</div><h4>Speed &amp; darken</h4><p>Slow motion down to 0.25×, random start, and a darken slider for readable icons.</p></div>
+        <div class="card"><div class="k">08</div><h4>Quick Settings</h4><p>An "Animated wallpaper" button in the top-right menu: on, off, pause, next video.</p></div>
+        <div class="card"><div class="k">09</div><h4>Shortcuts</h4><p><code>Super+Alt+N</code> next video, <code>Super+Alt+P</code> pause or resume.</p></div>
+        <div class="card"><div class="k">10</div><h4>Smart pause</h4><p>Fullscreen window, game (GameMode, Steam), video call, battery, locked screen: the video stops.</p></div>
+        <div class="card"><div class="k">11</div><h4>Add from a link</h4><p>Paste a YouTube link: downloaded without sound, then optimized for your graphics card.</p></div>
+        <div class="card"><div class="k">12</div><h4>Drag, drop, preview</h4><p>Drop videos on the app. Hover one in the library to watch it before using it.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="light">
+    <div class="wrap">
+      <h2>// WHY IT IS LIGHT</h2>
+      <h3 class="big">Your graphics card has better things to do.</h3>
+      <div class="light">
+        <div>VA-API hardware decoding</div><div>The video goes through the card's dedicated video block, not the 3D units or the CPU.</div>
+        <div>Zero-copy DMABuf</div><div>The decoded frame goes straight to the compositor, no copy, no conversion.</div>
+        <div>Capped frame rate</div><div>24 to 30 frames per second is plenty for a wallpaper: fewer frames, less work.</div>
+        <div>No sound</div><div>The audio stream is neither decoded nor played.</div>
+        <div>Per-screen pause</div><div>A screen covered by a maximized window stops its video; the others keep playing.</div>
+        <div>"Optimize for GPU"</div><div>Re-encodes the video to H.264 at screen size, decodable by almost every card.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="wrap">
+      <h2>// DOWNLOAD</h2>
+      <h3 class="big">Grab it. One command or one archive.</h3>
+      <div class="term">
+        <div class="head"><span>one-command install</span><button class="btn small copy" data-copy="curl -fsSL https://git.example.com/owner/animwall/raw/branch/main/get.sh | bash">Copy</button></div>
+        <pre><span class="p">$ </span>curl -fsSL https://git.example.com/owner/animwall/raw/branch/main/get.sh | bash</pre>
+      </div>
+      <p style="color:var(--dim);font-size:13px">Downloads the latest version and opens the installer. Add <code>-s -- -c</code> after <code>bash</code> to stay in the terminal.</p>
+      <div class="dl">
+        <a class="btn" href="https://git.example.com/owner/animwall/archive/main.tar.gz">[ ↓ .tar.gz ]</a>
+        <a class="btn ghost" href="https://git.example.com/owner/animwall/archive/main.zip">[ ↓ .zip ]</a>
+        <a class="btn ghost" href="https://git.example.com/owner/animwall">[ Source code ]</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>// INSTALL</h2>
+      <h3 class="big">It detects your distribution. You click.</h3>
+
+      <div class="tabs" role="tablist" aria-label="Install mode">
+        <button class="btn is-on" role="tab" aria-selected="true" aria-controls="tab-gui" id="t-gui">[ Graphical ]</button>
+        <button class="btn ghost" role="tab" aria-selected="false" aria-controls="tab-cli" id="t-cli">[ Terminal ]</button>
+        <button class="btn ghost" role="tab" aria-selected="false" aria-controls="tab-deps" id="t-deps">[ Packages by hand ]</button>
+      </div>
+
+      <div class="panel" id="tab-gui" role="tabpanel" aria-labelledby="t-gui">
+        <div class="term">
+          <div class="head"><span>~/animwall</span><button class="btn small copy" data-copy="./install.sh">Copy</button></div>
+          <pre><span class="p">$ </span>./install.sh</pre>
+        </div>
+        <ol class="steps">
+          <li>Extract the archive (or use the one-command install above) and open a terminal in the folder.</li>
+          <li>Run <code>./install.sh</code>: the graphical installer shows your distribution, checks your system and installs what is missing (your password is asked for packages).</li>
+          <li>Log out and back in: GNOME loads the extension when the session starts.</li>
+          <li>Open <strong>AnimWall</strong> from the applications menu, add a video, click it.</li>
+        </ol>
+      </div>
+
+      <div class="panel" id="tab-cli" role="tabpanel" aria-labelledby="t-cli" hidden>
+        <div class="term">
+          <div class="head"><span>~/animwall</span><button class="btn small copy" data-copy="./install.sh -c">Copy</button></div>
+<pre><span class="p">$ </span>./install.sh -c
+<span class="ok">==&gt;</span> Checking your system
+  <span class="ok">✔</span> Detected: EndeavourOS — Arch family, packages with pacman
+  <span class="ok">✔</span> GNOME 51.2
+  <span class="ok">✔</span> Wayland session
+  <span class="ok">✔</span> GTK 4 video sink (gtk4paintablesink)
+  <span class="ok">✔</span> VA-API hardware decoding (vah264dec)
+  <span class="w">⚠</span> yt-dlp (add videos from a link) (optional)
+  Install the missing packages with pacman? [Y/n]
+<span class="ok">==&gt;</span> Installing AnimWall
+  <span class="ok">✔</span> GNOME extension → ~/.local/share/gnome-shell/extensions/animwall@animwall</pre>
+        </div>
+        <table style="margin-top:18px">
+          <tr><th>Option</th><th>Effect</th></tr>
+          <tr><td><code>-c</code></td><td>everything in the terminal</td></tr>
+          <tr><td><code>-c --yes</code></td><td>no questions at all</td></tr>
+          <tr><td><code>--no-deps</code></td><td>does not install system packages</td></tr>
+          <tr><td><code>--check</code></td><td>shows the detected distribution and dependencies</td></tr>
+          <tr><td><code>--remove</code></td><td>uninstalls and restores your original wallpaper</td></tr>
+        </table>
+      </div>
+
+      <div class="panel" id="tab-deps" role="tabpanel" aria-labelledby="t-deps" hidden>
+        <div class="tabs" role="tablist" aria-label="Distribution">
+          <button class="btn small is-on" data-distro="arch">Arch</button>
+          <button class="btn small ghost" data-distro="debian">Debian / Ubuntu</button>
+          <button class="btn small ghost" data-distro="fedora">Fedora</button>
+          <button class="btn small ghost" data-distro="suse">openSUSE</button>
+        </div>
+        <div class="term">
+          <div class="head"><span id="distro-name">Arch, EndeavourOS, CachyOS, Manjaro</span><button class="btn small copy" id="copy-deps">Copy</button></div>
+          <pre id="deps-cmd"></pre>
+        </div>
+        <p style="color:var(--dim);font-size:13px">The installer does this step for you; these commands are for doing it yourself.</p>
+      </div>
+
+      <h4 style="margin:34px 0 8px;color:#fff">Where AnimWall goes</h4>
+      <table>
+        <tr><th>What</th><th>Where</th></tr>
+        <tr><td>App</td><td><code>~/.local/share/animwall/app/</code></td></tr>
+        <tr><td>Commands</td><td><code>~/.local/bin/animwall</code>, <code>~/.local/bin/animwall-renderer</code></td></tr>
+        <tr><td>GNOME extension</td><td><code>~/.local/share/gnome-shell/extensions/animwall@animwall/</code></td></tr>
+        <tr><td>Settings</td><td><code>~/.config/animwall/config.json</code></td></tr>
+        <tr><td>Videos</td><td><code>~/.local/share/animwall/library/</code></td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section id="compat">
+    <div class="wrap">
+      <h2>// COMPATIBILITY</h2>
+      <h3 class="big">GNOME 45 to 51, on Wayland.</h3>
+      <table>
+        <tr><th>Family</th><th>Examples</th><th>Note</th></tr>
+        <tr><td>Arch</td><td>Arch, EndeavourOS, CachyOS, Manjaro</td><td class="ok">tested</td></tr>
+        <tr><td>Debian</td><td>Ubuntu 24.04+, Debian 13+, Pop!_OS, Zorin</td><td>—</td></tr>
+        <tr><td>Fedora</td><td>Fedora Workstation 40+, Nobara</td><td>H.264 hardware: RPM Fusion + <code>mesa-va-drivers-freeworld</code></td></tr>
+        <tr><td>openSUSE</td><td>Tumbleweed</td><td>full H.264: Packman repository</td></tr>
+        <tr><td>Void</td><td>Void Linux (GNOME)</td><td>—</td></tr>
+      </table>
+      <p style="color:var(--dim);font-size:13px">GTK 4.14 and libadwaita 1.5 at least. On any other distribution, <code>./install.sh --check</code> tells you what is missing.</p>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>// FAQ</h2>
+      <h3 class="big">Frequently asked questions</h3>
+      <details><summary>Why do I need to log out after installing?</summary><p>On Wayland, GNOME Shell only discovers new extensions when the session starts. Once is enough.</p></details>
+      <details><summary>My YouTube video says "⚠ CPU decoding".</summary><p>It is VP9 or AV1, which many cards cannot decode in hardware. Video menu ⋯ → "Optimize for GPU": it is re-encoded to H.264 once and for all. Videos added from a link are optimized automatically.</p></details>
+      <details><summary>Does it work on X11 or KDE?</summary><p>No: AnimWall relies on a GNOME Shell extension and on Wayland to put the video behind the windows.</p></details>
+      <details><summary>Does the wallpaper pause during my games?</summary><p>Yes: in fullscreen, while a game started with GameMode runs, and while an app from your list is open (Steam games, Zoom and OBS by default). <code>Super+Alt+P</code> pauses it by hand.</p></details>
+      <details><summary>How do I uninstall?</summary><p><code>./install.sh --remove</code> (or <code>-c --remove</code> in the terminal). Your original wallpaper comes back.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">ANIMWALL — free software for GNOME · <a href="https://git.example.com/owner/animwall">source code</a> · <a href="#top">back to top ↑</a></div>
+</footer>
+
+<script>
+(() => {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // --- buttons: green on click (and stays green for tabs)
+  const flash = (btn, text) => {
+    const old = btn.textContent;
+    btn.classList.add('is-on');
+    if (text) btn.textContent = text;
+    setTimeout(() => { btn.classList.remove('is-on'); if (text) btn.textContent = old; }, 1400);
+  };
+  document.querySelectorAll('.cta .btn, nav .btn').forEach(b =>
+    b.addEventListener('click', () => flash(b)));
+
+  // --- copy
+  const copy = async (text, btn) => {
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const t = document.createElement('textarea');
+      t.value = text; document.body.append(t); t.select();
+      document.execCommand('copy'); t.remove();
+    }
+    flash(btn, '✓ Copied');
+  };
+  document.querySelectorAll('.copy[data-copy]').forEach(b =>
+    b.addEventListener('click', () => copy(b.dataset.copy, b)));
+
+  // --- tabs: graphical / terminal / packages
+  const tabs = [...document.querySelectorAll('[role=tab][aria-controls]')];
+  const select = tab => tabs.forEach(t => {
+    const on = t === tab;
+    t.setAttribute('aria-selected', on);
+    t.classList.toggle('is-on', on);
+    t.classList.toggle('ghost', !on);
+    document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+  });
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => select(t));
+    t.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; select(n); n.focus(); }
+    });
+  });
+
+  // --- packages per distribution (same lists as install.sh)
+  const DEPS = {
+    arch: ['Arch, EndeavourOS, CachyOS, Manjaro',
+      'sudo pacman -S --needed python-gobject python-cairo gtk4 libadwaita \\\n  gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugin-gtk4 \\\n  gst-plugin-va gst-libav ffmpeg yt-dlp'],
+    debian: ['Ubuntu 24.04+, Debian 13+, Pop!_OS, Zorin',
+      'sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 \\\n  gir1.2-gstreamer-1.0 gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \\\n  gstreamer1.0-libav gstreamer1.0-gtk4 ffmpeg yt-dlp'],
+    fedora: ['Fedora Workstation 40+, Nobara',
+      'sudo dnf install python3-gobject python3-cairo gtk4 libadwaita \\\n  gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugin-gtk4 \\\n  gstreamer1-plugin-libav ffmpeg-free yt-dlp'],
+    suse: ['openSUSE Tumbleweed',
+      'sudo zypper install python3-gobject python3-gobject-cairo typelib-1_0-Gtk-4_0 \\\n  typelib-1_0-Adw-1 gstreamer-plugins-good gstreamer-plugins-bad \\\n  gstreamer-plugins-libav gstreamer-plugins-rs ffmpeg yt-dlp'],
+  };
+  const depsCmd = document.getElementById('deps-cmd');
+  const distroBtns = [...document.querySelectorAll('[data-distro]')];
+  const showDistro = key => {
+    const [name, cmd] = DEPS[key];
+    document.getElementById('distro-name').textContent = name;
+    depsCmd.innerHTML = '<span class="p">$ </span>' + cmd.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    depsCmd.dataset.cmd = cmd.replace(/\\\n\s*/g, '');
+    distroBtns.forEach(b => {
+      b.classList.toggle('is-on', b.dataset.distro === key);
+      b.classList.toggle('ghost', b.dataset.distro !== key);
+    });
+  };
+  distroBtns.forEach(b => b.addEventListener('click', () => showDistro(b.dataset.distro)));
+  document.getElementById('copy-deps').addEventListener('click', e => copy(depsCmd.dataset.cmd, e.currentTarget));
+  showDistro('arch');
+
+  // --- typed text
+  const typed = document.getElementById('typed');
+  if (!reduced) {
+    const text = typed.dataset.text;
+    typed.textContent = '';
+    let i = 0;
+    const tick = () => {
+      typed.textContent = text.slice(0, ++i);
+      if (i < text.length) setTimeout(tick, 14 + Math.random() * 22);
+      else typed.insertAdjacentHTML('beforeend', ' <span class="cursor" aria-hidden="true"></span>');
+    };
+    setTimeout(tick, 350);
+  }
+
+  // --- parallax demo
+  const demo = document.getElementById('demo');
+  const layers = [document.getElementById('demo-wall'), document.getElementById('demo-grid')];
+  if (!reduced) {
+    addEventListener('mousemove', e => {
+      const r = demo.getBoundingClientRect();
+      const nx = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width / 2)));
+      const ny = Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (r.height / 2)));
+      layers.forEach((l, k) => {
+        const depth = k ? 1.6 : 1;
+        l.style.transform = `translate(${-nx * 2.2 * depth}%, ${-ny * 2.2 * depth}%)`;
+      });
+    }, {passive: true});
+  }
+
+  // --- falling characters, very subtle
+  const canvas = document.getElementById('rain');
+  const ctx = canvas.getContext('2d');
+  const glyphs = 'ｱｲｳｴｵｶｷｸｹｺ01ANIMWAL<>/{}=$#';
+  let cols = [], size = 16, raf = null, last = 0;
+  const resize = () => {
+    canvas.width = innerWidth; canvas.height = innerHeight;
+    cols = Array.from({length: Math.ceil(innerWidth / size)}, () => Math.random() * -innerHeight / size);
+  };
+  const draw = t => {
+    raf = requestAnimationFrame(draw);
+    if (t - last < 60) return;
+    last = t;
+    ctx.fillStyle = 'rgba(0,0,0,.18)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#00ff66';
+    ctx.font = `${size}px monospace`;
+    cols.forEach((y, i) => {
+      ctx.fillText(glyphs[(Math.random() * glyphs.length) | 0], i * size, y * size);
+      cols[i] = y * size > canvas.height && Math.random() > .975 ? 0 : y + 1;
+    });
+  };
+  if (!reduced) {
+    resize();
+    addEventListener('resize', resize);
+    raf = requestAnimationFrame(draw);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) cancelAnimationFrame(raf);
+      else raf = requestAnimationFrame(draw);
+    });
+  }
+})();
+</script>
+</body>
+</html>

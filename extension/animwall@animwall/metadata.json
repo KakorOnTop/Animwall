@@ -1,0 +1,16 @@
+{
+  "uuid": "animwall@animwall",
+  "name": "AnimWall",
+  "description": "Lightweight animated (video) wallpapers for GNOME: hardware decoding, automatic pause, live overview, parallax. Configured with the AnimWall app.",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "version": 3,
+  "settings-schema": "org.gnome.shell.extensions.animwall"
+}

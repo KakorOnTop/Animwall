@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=AnimWall
+GenericName=Animated wallpapers
+Comment=Lightweight video wallpapers for GNOME
+Exec=@BIN@/animwall
+Icon=app.animwall.AnimWall
+Terminal=false
+Categories=GNOME;GTK;Settings;DesktopSettings;
+Keywords=wallpaper;background;animated;video;live;desktop;
+StartupNotify=true
+StartupWMClass=app.animwall.AnimWall

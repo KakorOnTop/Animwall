@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.animwall"
+          path="/org/gnome/shell/extensions/animwall/">
+    <key name="next-video" type="as">
+      <default><![CDATA[['<Super><Alt>n']]]></default>
+      <summary>Next video of the playlist</summary>
+    </key>
+    <key name="toggle-pause" type="as">
+      <default><![CDATA[['<Super><Alt>p']]]></default>
+      <summary>Pause or resume the animated wallpaper</summary>
+    </key>
+  </schema>
+</schemalist>
