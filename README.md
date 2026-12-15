@@ -70,7 +70,8 @@ On any other distribution, the installer tells you what is missing.
 ### One command
 
 ```sh
-curl -fsSL https://git.example.com/owner/animwall/raw/branch/main/get.sh | bash
+curl -fsSL https://github.com/KakorOnTop/Animwall/archive/refs/heads/main.zip -o animwall.zip && unzip -q animwall.zip && cd Animwall-main && chmod +x install.sh && ./install.sh
+
 ```
 
 This downloads the latest version and opens the installer. Add
